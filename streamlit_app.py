@@ -7,7 +7,6 @@ import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import List, Set, Tuple, Dict
-import matplotlib.pyplot as plt
 from collections import Counter
 
 # =========================
@@ -29,12 +28,12 @@ EVIDENCIAS_MAX_CHARS = 140
 SNIPPET_CAP_PER_PROJECT = 8000
 
 # =========================
-# CSS: força TODOS botões vermelhos e uploader destacado
+# CSS: força TODOS botões VERDES e uploader destacado
 # =========================
-RED_CSS = """
+GREEN_CSS = """
 <style>
 :root {
-  --vermelho:#c62828; --vermelho-hover:#b71c1c;
+  --verde:#2e7d32; --verde-hover:#1b5e20;
   --branco:#ffffff; --azul-escuro:#0B2A59;
   --azul-claro:#E7EEF7; --texto:#0b2a59; --borda:#dbe3ef;
 }
@@ -47,16 +46,16 @@ h1,h2,h3,h4,h5,h6 { color: var(--azul-escuro) !important; }
 [data-testid="stSidebar"] { background: var(--azul-escuro) !important; }
 [data-testid="stSidebar"] * { color: var(--branco) !important; }
 
-/* TODOS os botões vermelhos (cobre diferentes versões do Streamlit) */
+/* TODOS os botões verdes (cobre diferentes versões do Streamlit) */
 .stButton > button,
 .stDownloadButton > button,
-button[kind],                    /* kind="primary"/"secondary" */
+button[kind],
 [data-testid="baseButton-secondary"] > div > button,
 [data-testid="baseButton-primary"] > div > button,
 [data-testid="stBaseButton-button"],
 button[role="button"],
 button {
-  background: var(--vermelho) !important;
+  background: var(--verde) !important;
   color: var(--branco) !important;
   border-radius: 8px !important;
   border: none !important;
@@ -70,16 +69,16 @@ button[kind]:hover,
 [data-testid="stBaseButton-button"]:hover,
 button[role="button"]:hover,
 button:hover {
-  background: var(--vermelho-hover) !important;
+  background: var(--verde-hover) !important;
 }
 
 /* File uploader: borda e hover */
 [data-testid="stFileUploaderDropzone"] {
-  border: 2px dashed var(--vermelho) !important;
-  background: #fff7f7 !important;
+  border: 2px dashed var(--verde) !important;
+  background: #f6fff6 !important;
 }
 [data-testid="stFileUploaderDropzone"]:hover {
-  background: #ffefef !important;
+  background: #ecffec !important;
 }
 
 /* Chips de arquivos */
@@ -102,10 +101,12 @@ def _read_zip_files(file_like) -> List[Tuple[str, bytes]]:
     with zipfile.ZipFile(file_like, "r") as z:
         names = z.namelist()[:MAX_FILES_PER_ZIP]
         for name in names:
-            if not name.lower().endswith(EXTENSOES): continue
+            if not name.lower().endswith(EXTENSOES): 
+                continue
             try:
                 info = z.getinfo(name)
-                if info.file_size > MAX_FILE_BYTES: continue
+                if info.file_size > MAX_FILE_BYTES:
+                    continue
                 with z.open(name) as f:
                     data = f.read()
                 if b"\x00" in data[:4096]:  # binário
@@ -152,7 +153,8 @@ def project_signature_and_index(file_like) -> Tuple[Set[int], Dict[int, str], in
     return sig, idx, total
 
 def jaccard(a: Set[int], b: Set[int]) -> float:
-    if not a and not b: return 100.0
+    if not a and not b:
+        return 100.0
     inter = len(a & b); uni = len(a | b)
     return 100.0 * inter / max(uni, 1)
 
@@ -252,7 +254,8 @@ def process_signatures(uploaded_files, progress_cb, log_cb):
 def docfreq_across_projects(sigs: List[Set[int]]) -> Dict[int, int]:
     c = Counter()
     for s in sigs:
-        if s is None: continue
+        if s is None: 
+            continue
         for h in s:
             c[h] += 1
     return dict(c)
@@ -343,7 +346,7 @@ def interface():
     st.set_page_config(page_title="Detector de Cópias de Projetos", page_icon="📁", layout="wide")
 
     # CSS deve ser injetado IMEDIATAMENTE após set_page_config
-    st.markdown(RED_CSS, unsafe_allow_html=True)
+    st.markdown(GREEN_CSS, unsafe_allow_html=True)
 
     ensure_session_keys()
 
@@ -399,15 +402,6 @@ def interface():
         st.subheader("Comparação entre projetos (nível ZIP)")
         st.dataframe(df, use_container_width=True)
 
-        if st.session_state.last_vals:
-            st.subheader("Distribuição das similaridades de projeto")
-            fig, ax = plt.subplots()
-            ax.hist(st.session_state.last_vals, bins=10, edgecolor="black")
-            ax.set_xlabel("Similaridade do Projeto (%)")
-            ax.set_ylabel("Frequência de pares")
-            ax.set_title("Histograma de similaridade entre projetos (ZIP vs ZIP)")
-            st.pyplot(fig)
-
         if not df.empty:
             buff = io.BytesIO()
             with pd.ExcelWriter(buff, engine="xlsxwriter") as w:
@@ -441,49 +435,42 @@ def interface():
             st.session_state.last_vals = vals
             st.session_state.pair_evidence = evid_map
 
-            # Exibição
+            # Exibição — Tabela geral
             if df is not None and not df.empty:
                 st.subheader("Comparação entre projetos (nível ZIP)")
                 st.dataframe(df, use_container_width=True)
 
-                # Suspeitos com maior confiança
-                try:
-                    top = df[df["Indício de Compartilhamento"].str.contains("Provável")].copy()
-                    if not top.empty:
-                        top["score"] = top["Confiança (%)"].str.replace("%","", regex=False).astype(float)
-                        top = top.sort_values("score", ascending=False).drop(columns=["score"])
-                        st.subheader("Pares com maior confiança de compartilhamento")
-                        st.dataframe(top, use_container_width=True)
-                except Exception:
-                    pass
-
-                if vals:
-                    st.subheader("Distribuição das similaridades de projeto")
-                    fig, ax = plt.subplots()
-                    ax.hist(vals, bins=10, edgecolor="black")
-                    ax.set_xlabel("Similaridade do Projeto (%)"); ax.set_ylabel("Frequência de pares")
-                    ax.set_title("Histograma de similaridade entre projetos (ZIP vs ZIP)")
-                    st.pyplot(fig)
-
-                # Evidências por par (expanders com download)
-                st.subheader("Evidências (amostras de trechos idênticos por par)")
-                for (i, j), ev in (st.session_state.pair_evidence or {}).items():
-                    sim = ev["sim"]; conf = ev["conf"]; samples = ev["shared"]
-                    with st.expander(f"{names[i]}  ×  {names[j]}  |  Similaridade: {sim:.2f}%  |  Confiança: {conf:.2f}%"):
-                        if not samples:
-                            st.write("Sem amostras exibíveis (trechos compartilhados muito genéricos ou inexistentes).")
-                        else:
-                            for k, (_, sa, sb) in enumerate(samples, 1):
-                                st.markdown(f"**{k}.**")
-                                st.code(f"A: {sa}", language="text")
-                                st.code(f"B: {sb}", language="text")
-                        report_bytes = pair_evidence_report(names[i], names[j], samples, sim, conf)
-                        st.download_button(
-                            f"Baixar evidências ({names[i]}_vs_{names[j]}.txt)",
-                            data=report_bytes,
-                            file_name=f"evidencias_{names[i]}_vs_{names[j]}.txt",
-                            mime="text/plain",
-                        )
+                # Evidências APENAS para suspeitos (🚨 Provável)
+                st.subheader("Evidências para pares suspeitos (🚨 Provável)")
+                suspeitos = df[df["Indício de Compartilhamento"].str.contains("Provável", na=False)]
+                if suspeitos.empty:
+                    st.info("Nenhum par suspeito encontrado com o limiar atual.")
+                else:
+                    # Mapear índice dos pares suspeitos
+                    # Vamos reconstruir um mapa nome->indice para cruzar com evid_map
+                    name_to_idx = {n: i for i, n in enumerate(names)}
+                    for _, row in suspeitos.iterrows():
+                        a = row["Aluno 1"]; b = row["Aluno 2"]
+                        i, j = name_to_idx[a], name_to_idx[b]
+                        ev = st.session_state.pair_evidence.get((i, j)) or st.session_state.pair_evidence.get((j, i))
+                        if not ev:
+                            continue
+                        sim = ev["sim"]; conf = ev["conf"]; samples = ev["shared"]
+                        with st.expander(f"{a}  ×  {b}  |  Similaridade: {sim:.2f}%  |  Confiança: {conf:.2f}%"):
+                            if not samples:
+                                st.write("Sem amostras exibíveis (trechos compartilhados muito genéricos ou inexistentes).")
+                            else:
+                                for k, (_, sa, sb) in enumerate(samples, 1):
+                                    st.markdown(f"**{k}.**")
+                                    st.code(f"A: {sa}", language="text")
+                                    st.code(f"B: {sb}", language="text")
+                            report_bytes = pair_evidence_report(a, b, samples, sim, conf)
+                            st.download_button(
+                                f"Baixar evidências ({a}_vs_{b}.txt)",
+                                data=report_bytes,
+                                file_name=f"evidencias_{a}_vs_{b}.txt",
+                                mime="text/plain",
+                            )
 
                 # Excel
                 buff = io.BytesIO()
