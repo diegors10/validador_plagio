@@ -1,0 +1,8 @@
+streamlit>=1.25
+pandas>=1.5
+matplotlib>=3.7
+openpyxl>=3.1
+xlsxwriter>=3.1
+# Para geração de PDF (use ao menos um deles)
+fpdf2>=2.7
+reportlab>=4.1

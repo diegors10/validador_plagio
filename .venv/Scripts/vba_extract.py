@@ -1,4 +1,4 @@
-#!C:\Users\diego\OneDrive\Área de Trabalho\validador_plagio\.venv\Scripts\python.exe
+#!C:\Users\diego_silva\projetos_pessoais\validador_plagio\.venv\Scripts\python.exe
 
 ##############################################################################
 #
